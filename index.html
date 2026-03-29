@@ -94,6 +94,46 @@
                 if (!muted) jumpSound.play();
             }
         });
+        // Controls (Keyboard)
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") { restartGame(); return; }
+            if (game.over) return;
+
+            if (e.key === "ArrowLeft") dino.x -= 50;
+            if (e.key === "ArrowRight") dino.x += 50;
+
+            if (e.key === "ArrowUp" && !dino.jumping) {
+                dino.vy = -18;
+                dino.jumping = true;
+                if (!muted) jumpSound.play();
+            }
+        });
+
+
+        // ================= MOBILE TOUCH CONTROLS =================
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener("touchstart", e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        canvas.addEventListener("touchend", e => {
+            let dx = e.changedTouches[0].clientX - touchStartX;
+            let dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) > 50) {
+                if (dx > 0) dino.x += 60;
+                else dino.x -= 60;
+            } else if (Math.abs(dy) < 30) {
+                if (!dino.jumping) {
+                    dino.vy = -18;
+                    dino.jumping = true;
+                    if (!muted) jumpSound.play();
+                }
+            }
+        });
 
         // Update
         function update() {
