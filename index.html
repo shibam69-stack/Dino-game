@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Dino Pro Clean</title>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #restartBtn,
+        #muteBtn {
+            position: absolute;
+            padding: 10px 20px;
+            font-size: 16px;
+            border: none;
+            cursor: pointer;
+            z-index: 999;
+        }
+
+        #restartBtn {
+            top: 55%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+            background: red;
+            color: white;
+        }
+
+        #muteBtn {
+            top: 20px;
+            right: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    <button id="restartBtn" onclick="restartGame()">Restart</button>
+    <button id="muteBtn" onclick="toggleMute()">🔊</button>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Resize
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas);
+
+        // Sound
+        let muted = false;
+        const jumpSound = new Audio("https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg");
+        const hitSound = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+
+        function toggleMute() {
+            muted = !muted;
+            jumpSound.muted = muted;
+            hitSound.muted = muted;
+            muteBtn.innerText = muted ? "🔇" : "🔊";
+        }
+
+        // Game
+        let game = { speed: 6, score: 0, over: false };
+        let dino = { x: 150, y: 0, vy: 0, jumping: false };
+        let obstacles = [];
+        let clouds = [];
+
+        let highScore = localStorage.getItem("dinoHS") || 0;
+
+        // Create clouds
+        for (let i = 0; i < 5; i++) {
+            clouds.push({ x: Math.random() * 1000, y: Math.random() * 200 });
+        }
+
+        // Controls
+        document.addEventListener("keydown", e => {
+            if (e.key === "Enter") { restartGame(); return; }
+            if (game.over) return;
+
+            if (e.key === "ArrowLeft") dino.x -= 50;
+            if (e.key === "ArrowRight") dino.x += 50;
+
+            if (e.key === "ArrowUp" && !dino.jumping) {
+                dino.vy = -18;
+                dino.jumping = true;
+                if (!muted) jumpSound.play();
+            }
+        });
+
+        // Update
+        function update() {
+            if (game.over) return;
+
+            game.score++;
+            game.speed = 6 + game.score / 600;
+
+            let groundY = canvas.height - 100;
+
+            // Dino physics
+            if (dino.jumping) {
+                dino.vy += 1;
+                dino.y += dino.vy;
+                if (dino.y >= groundY - 50) {
+                    dino.y = groundY - 50;
+                    dino.jumping = false;
+                }
+            } else dino.y = groundY - 50;
+
+            // Clouds move
+            clouds.forEach(c => {
+                c.x -= game.speed * 0.3;
+                if (c.x < -100) c.x = canvas.width + 100;
+            });
+
+            // Spawn obstacles
+            let last = obstacles[obstacles.length - 1];
+            if (!last || last.x < canvas.width - 300) {
+                if (Math.random() < 0.04) {
+                    let r = Math.random();
+                    if (r < 0.5) obstacles.push({ x: canvas.width, type: "cactus" });
+                    else obstacles.push({ x: canvas.width, type: "stone" });
+                }
+            }
+
+            obstacles.forEach(o => o.x -= game.speed);
+            obstacles = obstacles.filter(o => o.x > -100);
+        }
+
+        // Collision
+        function checkCollision() {
+            let groundY = canvas.height - 100;
+
+            for (let o of obstacles) {
+                let w = 50, h = 50, oy = groundY - 50;
+
+                if (o.type === "cactus") { w = 25; h = 60; oy = groundY - h; }
+                if (o.type === "stone") { w = 60; h = 40; oy = groundY - h; }
+
+                if (dino.x < o.x + w && dino.x + 40 > o.x &&
+                    dino.y < oy + h && dino.y + 50 > oy) {
+                    if (!muted) hitSound.play();
+                    gameOver();
+                }
+            }
+        }
+
+        // Game Over
+        function gameOver() {
+            game.over = true;
+
+            if (game.score > highScore) {
+                highScore = game.score;
+                localStorage.setItem("dinoHS", highScore);
+            }
+
+            restartBtn.style.display = "block";
+        }
+
+        // Restart
+        function restartGame() {
+            game = { speed: 6, score: 0, over: false };
+            obstacles = [];
+            restartBtn.style.display = "none";
+        }
+
+        // Draw
+        function draw() {
+            let groundY = canvas.height - 100;
+
+            // Sky gradient
+            let grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, "#74ebd5");
+            grad.addColorStop(1, "#ACB6E5");
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Clouds
+            ctx.fillStyle = "white";
+            clouds.forEach(c => {
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 20, 0, Math.PI * 2);
+                ctx.arc(c.x + 20, c.y, 20, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Ground
+            ctx.fillStyle = "#444";
+            ctx.fillRect(0, groundY, canvas.width, 100);
+
+            // Ground lines
+            ctx.strokeStyle = "#aaa";
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(i, groundY + 20);
+                ctx.lineTo(i + 20, groundY + 20);
+                ctx.stroke();
+            }
+
+            // Dino
+            ctx.fillStyle = "black";
+            ctx.fillRect(dino.x, dino.y, 40, 40);
+            ctx.fillRect(dino.x + 30, dino.y - 10, 30, 30);
+
+            // Legs animation (smooth)
+            let t = Date.now() / 80;
+            ctx.fillRect(dino.x + 5, dino.y + 40, 10, Math.abs(Math.sin(t)) * 15);
+            ctx.fillRect(dino.x + 20, dino.y + 40, 10, Math.abs(Math.cos(t)) * 15);
+
+            // Obstacles
+            obstacles.forEach(o => {
+                if (o.type === "cactus") {
+                    ctx.fillStyle = "green";
+                    ctx.fillRect(o.x, groundY - 60, 15, 60);
+                    ctx.fillRect(o.x + 10, groundY - 40, 15, 40);
+                }
+                else {
+                    ctx.fillStyle = "#777";
+                    ctx.beginPath();
+                    ctx.arc(o.x, groundY - 20, 30, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+
+            // UI
+            ctx.fillStyle = "black";
+            ctx.font = "20px Arial";
+            ctx.fillText("Score: " + game.score, 20, 30);
+            ctx.fillText("High: " + highScore, 20, 60);
+
+            if (game.over) {
+                ctx.font = "60px Arial";
+                ctx.fillText("GAME OVER", canvas.width / 2 - 180, canvas.height / 2);
+            }
+        }
+
+        // Loop
+        function loop() {
+            update();
+            checkCollision();
+            draw();
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+
+</body>
+
+</html>
